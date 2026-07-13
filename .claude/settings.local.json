@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(grep -rn -e sk-ant- -e sk-ant[a-zA-Z0-9_-] -e 'ANTHROPIC_API_KEY\\\\s*=\\\\s*['\\\\''\"][^'\\\\''\"]' -e 'bot[0-9]\\\\{9,\\\\}:' -e 'TELEGRAM.*=\\\\s*['\\\\''\"][^'\\\\''\"]' -e 'token\\\\s*=\\\\s*['\\\\''\"][a-zA-Z0-9_-]\\\\{20,\\\\}' -e 'key\\\\s*=\\\\s*['\\\\''\"][a-zA-Z0-9_-]\\\\{20,\\\\}' -e 'password\\\\s*=\\\\s*['\\\\''\"]' .)",
-      "Bash(grep -niE '\\(sk-ant|bot[0-9]{9,}:|[Tt]oken|[Kk]ey|password|secret\\)' launchd.err.log launchd.out.log run_daily.log)",
-      "Bash(grep -rn '[a-zA-Z0-9_-]\\\\{40,\\\\}' hh_parser.py job_search.py score_vacancies.py run_daily.sh)"
-    ]
-  }
-}
