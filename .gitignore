@@ -1,0 +1,26 @@
+# Данные (персональные результаты поиска)
+vacancies*.csv
+
+# Логи
+*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Окружение
+.env
+.env.local
+.env.*.local
+
+# macOS
+.DS_Store
+
+# launchd (содержит локальные пути — настраивается вручную)
+*.plist
+
+# IDE
+.vscode/
+.idea/
