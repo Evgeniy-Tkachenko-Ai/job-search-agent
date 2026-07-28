@@ -76,6 +76,34 @@ def parse_hh(keyword: str, domain: str = "hh.ru", pages: int = 3) -> list[dict]:
     return results
 
 
+def fetch_description(link: str) -> str:
+    """Загружает страницу вакансии и достаёт из неё полное текстовое описание
+    (data-qa="vacancy-description" — стабильный атрибут разметки hh.ru)."""
+    try:
+        resp = requests.get(link, headers=HEADERS, timeout=15)
+    except requests.RequestException as e:
+        print(f"  description fetch error for {link}: {e}", file=sys.stderr)
+        return ""
+
+    if resp.status_code != 200:
+        print(f"  description fetch failed for {link}: HTTP {resp.status_code}", file=sys.stderr)
+        return ""
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    desc_tag = soup.select_one('[data-qa="vacancy-description"]')
+    return desc_tag.get_text(separator=" ", strip=True) if desc_tag else ""
+
+
+def enrich_with_descriptions(rows: list[dict], delay: float = 1.5) -> list[dict]:
+    """Добавляет поле description в каждую вакансию, заходя на её страницу.
+    delay — пауза между запросами страниц вакансий, чтобы не словить бан."""
+    for i, row in enumerate(rows, 1):
+        row["description"] = fetch_description(row["link"])
+        print(f"  [{i}/{len(rows)}] description: {len(row['description']):4d} chars — {row['title'][:50]}")
+        time.sleep(delay)
+    return rows
+
+
 def dedupe(rows: list[dict]) -> list[dict]:
     seen: set[str] = set()
     out = []
@@ -108,6 +136,10 @@ if __name__ == "__main__":
     before = len(vacancies)
     vacancies = dedupe(vacancies)
     print(f"\nTotal found: {before}  |  unique after dedup: {len(vacancies)}\n")
+
+    print("Fetching full descriptions...")
+    vacancies = enrich_with_descriptions(vacancies)
+    print()
 
     for v in vacancies:
         print(f"  [{v['source']}] {v['title']}")
