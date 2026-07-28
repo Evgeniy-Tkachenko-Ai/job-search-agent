@@ -3,12 +3,57 @@ import csv
 import html
 import json
 import os
+import re
 import sys
 import time
 
 import requests
 
 MODEL = "claude-haiku-4-5"
+
+# Триггеры-конструкции, которыми работодатели просят отметить отклик
+# кодовым словом/фразой (антиспам-фильтр). Ищем без учёта регистра.
+_CODE_PHRASE_TRIGGERS = [
+    r"начн(?:ите|и)\s+(?:свой\s+|ваш\s+)?отклик\w*\s+со?\s+слова",
+    r"начн(?:ите|и)\s+(?:своё|свое|ваше)\s+сообщени\w*\s+со?\s+слова",
+    r"начн(?:ите|и)\s+(?:своё|свое|ваше)\s+сопроводительн\w*\s+письм\w*\s+со?\s+слова",
+    r"укажите\s+кодов(?:ое|ую)\s+(?:слово|фразу)",
+    r"напиш(?:ите|и)\s+кодов(?:ое|ую)\s+(?:слово|фразу)",
+    r"кодов(?:ое|ую)\s+(?:слово|фразу)\s+для\s+откли",
+    r"напиш(?:ите|и)\s+в\s+сопроводительн\w*\s+письме",
+    r"в\s+начале\s+(?:сопроводительного\s+письма|отклика|сообщения)\s+(?:напишите|укажите)",
+]
+_CODE_PHRASE_RE = re.compile("|".join(_CODE_PHRASE_TRIGGERS), re.IGNORECASE)
+_QUOTED_RE = re.compile(r'[«"\'“]([^«»"\'”]{1,60})[»"\'”]')
+
+
+def detect_code_phrase(text: str) -> str | None:
+    """Ищет в тексте вакансии инструкцию про кодовую фразу для отклика
+    («начните отклик со слова...», «укажите кодовое слово...»,
+    «напишите в сопроводительном письме...» и т.п.).
+
+    Возвращает найденную фразу/слово, либо None, если ничего не найдено.
+    """
+    if not text:
+        return None
+
+    match = _CODE_PHRASE_RE.search(text)
+    if not match:
+        return None
+
+    # Пытаемся найти конкретное слово/фразу в кавычках рядом с триггером.
+    window = text[match.end():match.end() + 120]
+    quoted = _QUOTED_RE.search(window)
+    if quoted:
+        return quoted.group(1).strip()
+
+    # Иначе берём короткий хвост сразу после триггера до знака препинания.
+    tail = re.match(r'[:\s]*([^.!?\n,;]{1,40})', window)
+    if tail and tail.group(1).strip():
+        return tail.group(1).strip()
+
+    return match.group(0).strip()
+
 
 SYSTEM_PROMPT = """Ты — рекрутинговый ассистент. Оцениваешь вакансии для фрилансера/самозанятого.
 
@@ -136,8 +181,12 @@ def main(limit: int = 20, output: str = "vacancies_scored.csv"):
     for i, v in enumerate(batch, 1):
         title_short = v["title"][:55]
         print(f"[{i:3d}/{len(batch)}] {title_short:<55}", end=" ", flush=True)
+        full_text = " ".join(
+            str(v.get(field, "")) for field in ("title", "description")
+        )
+        code_phrase = detect_code_phrase(full_text)
         try:
-            scored = {**v, **score_vacancy(v)}
+            scored = {**v, **score_vacancy(v), "code_phrase": code_phrase}
             results.append(scored)
             flag = "⛔" if not scored["форма_оформления_ок"] else ""
             print(f"→ {scored['score']:2d}/10  {scored['приоритет_зарплаты']}  {flag}")
@@ -149,6 +198,7 @@ def main(limit: int = 20, output: str = "vacancies_scored.csv"):
                 "score": 0, "причина": f"error: {e}",
                 "кодовая_фраза": "", "приоритет_зарплаты": "?",
                 "форма_оформления_ок": True,
+                "code_phrase": code_phrase,
             })
         time.sleep(0.2)
 
