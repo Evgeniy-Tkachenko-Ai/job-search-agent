@@ -44,7 +44,7 @@ def parse_hh(keyword: str, domain: str = "hh.ru", pages: int = 3) -> list[dict]:
             break
 
         soup = BeautifulSoup(resp.text, "html.parser")
-        cards = soup.select("div[data-qa='vacancy-serp__vacancy']")
+        cards = soup.select("[data-qa='vacancy-serp__vacancy']")
         if not cards:
             print(f"[{domain}] page {page}: no cards found, stopping", file=sys.stderr)
             break
