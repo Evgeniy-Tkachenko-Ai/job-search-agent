@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+from typing import Optional, Tuple
 
 import requests
 
@@ -27,7 +28,7 @@ _CODE_PHRASE_RE = re.compile("|".join(_CODE_PHRASE_TRIGGERS), re.IGNORECASE)
 _QUOTED_RE = re.compile(r'[«"\'“]([^«»"\'”]{1,60})[»"\'”]')
 
 
-def detect_code_phrase(text: str) -> str | None:
+def detect_code_phrase(text: str) -> Optional[str]:
     """Ищет в тексте вакансии инструкцию про кодовую фразу для отклика
     («начните отклик со слова...», «укажите кодовое слово...»,
     «напишите в сопроводительном письме...» и т.п.).
@@ -58,7 +59,7 @@ def detect_code_phrase(text: str) -> str | None:
 _SALARY_NUM_RE = re.compile(r"\d[\d\s\xa0]*\d|\d")
 
 
-def _salary_floor(salary: str) -> tuple[int, str] | None:
+def _salary_floor(salary: str) -> Optional[Tuple[int, str]]:
     """Извлекает нижнюю границу суммы и валюту из строки зарплаты.
     Возвращает None, если зарплата не указана или число не распозналось."""
     if not salary or not salary.strip():
