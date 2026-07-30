@@ -55,6 +55,32 @@ def detect_code_phrase(text: str) -> str | None:
     return match.group(0).strip()
 
 
+_SALARY_NUM_RE = re.compile(r"\d[\d\s\xa0]*\d|\d")
+
+
+def _salary_floor(salary: str) -> tuple[int, str] | None:
+    """Извлекает нижнюю границу суммы и валюту из строки зарплаты.
+    Возвращает None, если зарплата не указана или число не распозналось."""
+    if not salary or not salary.strip():
+        return None
+    s = salary.replace("\xa0", " ")
+    nums = [int(n.replace(" ", "").strip()) for n in _SALARY_NUM_RE.findall(s)]
+    if not nums:
+        return None
+    currency = "USD" if ("$" in s or "usd" in s.lower() or "долл" in s.lower()) else "RUB"
+    return min(nums), currency
+
+
+def is_salary_too_low(salary: str) -> bool:
+    """True, если зарплата УКАЗАНА и её нижняя граница ниже порога
+    (80 000 ₽ или $1000). Если зарплата не указана — False (не исключаем)."""
+    parsed = _salary_floor(salary)
+    if parsed is None:
+        return False
+    floor, currency = parsed
+    return floor < 1000 if currency == "USD" else floor < 80000
+
+
 SYSTEM_PROMPT = """Ты — рекрутинговый ассистент. Оцениваешь вакансии для фрилансера/самозанятого.
 
 Мой стек: n8n, REST API, webhooks, OAuth, LLM API (OpenAI/Claude), RAG, Telegram-боты, WhatsApp, Bitrix24, amoCRM, Claude Code, вайб-кодинг, автоматизация бизнес-процессов, интеграция ИИ.
@@ -85,6 +111,15 @@ client = anthropic.Anthropic()
 
 
 def score_vacancy(v: dict) -> dict:
+    if is_salary_too_low(v.get("salary", "")):
+        return {
+            "score": 0,
+            "причина": "Зарплата указана и ниже порога (80 000 ₽ / $1000) — исключено фильтром.",
+            "кодовая_фраза": "",
+            "приоритет_зарплаты": "низкий",
+            "форма_оформления_ок": True,
+            "исключено_по_зарплате": True,
+        }
     text = (
         f"Название: {v['title']}\n"
         f"Зарплата: {v['salary'] or 'не указана'}\n"
@@ -104,6 +139,7 @@ def score_vacancy(v: dict) -> dict:
         "кодовая_фраза":       data.get("code_phrase", ""),
         "приоритет_зарплаты":  data["salary_priority"],
         "форма_оформления_ок": data["employment_ok"],
+        "исключено_по_зарплате": False,
     }
 
 
@@ -198,16 +234,19 @@ def main(limit: int = 20, output: str = "vacancies_scored.csv"):
                 "score": 0, "причина": f"error: {e}",
                 "кодовая_фраза": "", "приоритет_зарплаты": "?",
                 "форма_оформления_ок": True,
+                "исключено_по_зарплате": False,
                 "code_phrase": code_phrase,
             })
         time.sleep(0.2)
 
     results.sort(key=lambda r: r["score"], reverse=True)
+    top_pool = [r for r in results if not r.get("исключено_по_зарплате")]
+    excluded = len(results) - len(top_pool)
 
     print("\n" + "=" * 72)
-    print(f"ТОП-15 из {len(results)} (ошибок: {errors}):")
+    print(f"ТОП-15 из {len(top_pool)} (ошибок: {errors}, исключено по зарплате: {excluded}):")
     print("=" * 72)
-    for r in results[:15]:
+    for r in top_pool[:15]:
         ok = "" if r["форма_оформления_ок"] else "  ⛔ ТК РФ"
         kw = f"  🔑 «{r['кодовая_фраза']}»" if r["кодовая_фраза"] else ""
         print(f"  {r['score']:2d}/10  [{r['source']}]  {r['title'][:52]}")
@@ -216,7 +255,7 @@ def main(limit: int = 20, output: str = "vacancies_scored.csv"):
         print()
 
     save_csv(results, output)
-    send_to_telegram(results)
+    send_to_telegram(top_pool)
 
 
 if __name__ == "__main__":

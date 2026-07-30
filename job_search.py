@@ -8,11 +8,21 @@ from collections import Counter
 
 KEYWORDS = [
     "n8n",
-    "автоматизация бизнес-процессов",
-    "интегратор ИИ",
-    "вайб-кодинг",
-    "AI-интегратор",
+    "AI-автоматизация",
+    "AI-агент",
+    "ИИ-интегратор",
+    "automation specialist",
+    "RAG",
+    "Bitrix24",
+    "amoCRM",
+    "vibe coding",
+    "Claude",
+    "ChatGPT",
+    "Antigravity",
 ]
+
+# Публикация не старше N дней (параметр hh.ru "period")
+SEARCH_PERIOD_DAYS = 15
 
 HEADERS = {
     "User-Agent": (
@@ -39,7 +49,7 @@ def _hh_salary(card) -> str:
     return ""
 
 
-def parse_hh(keyword: str, domain: str = "hh.ru", pages: int = 3) -> list[dict]:
+def parse_hh(keyword: str, domain: str = "hh.ru", pages: int = 5) -> list[dict]:
     results = []
     for page in range(pages):
         params = {
@@ -47,6 +57,7 @@ def parse_hh(keyword: str, domain: str = "hh.ru", pages: int = 3) -> list[dict]:
             "page": page,
             "per_page": 20,
             "search_field": "name",
+            "period": SEARCH_PERIOD_DAYS,
         }
         resp = requests.get(
             f"https://{domain}/search/vacancy", params=params, headers=HEADERS, timeout=15
@@ -102,7 +113,7 @@ def _habr_city(card) -> str:
     return ", ".join(cities)
 
 
-def parse_habr(keyword: str, pages: int = 3) -> list[dict]:
+def parse_habr(keyword: str, pages: int = 5) -> list[dict]:
     results = []
     for page in range(1, pages + 1):
         params = {"q": keyword, "page": page}
@@ -170,6 +181,18 @@ def dedupe(rows: list[dict]) -> list[dict]:
     return [best[k] for k in order]
 
 
+def matches_region(row: dict) -> bool:
+    """Регион поиска: удалённые вакансии без привязки к городу
+    + вакансии с упоминанием Батуми/Грузии (в городе или названии)."""
+    city = (row.get("city") or "").strip()
+    haystack = f"{row.get('title', '')} {city}".lower()
+    if not city:
+        return True
+    if "удал" in haystack or "батуми" in haystack or "груз" in haystack:
+        return True
+    return False
+
+
 def save_csv(rows: list[dict], path: str):
     if not rows:
         print("No results to save.")
@@ -194,10 +217,15 @@ if __name__ == "__main__":
     all_vacancies = dedupe(all_vacancies)
     dupes = before - len(all_vacancies)
 
+    before_region = len(all_vacancies)
+    all_vacancies = [v for v in all_vacancies if matches_region(v)]
+    out_of_region = before_region - len(all_vacancies)
+
     print(f"\n{'='*55}")
-    print(f"Total collected  : {before}")
+    print(f"Total collected   : {before}")
     print(f"Duplicates removed: {dupes}")
-    print(f"Unique vacancies : {len(all_vacancies)}")
+    print(f"Out of region     : {out_of_region}")
+    print(f"Unique vacancies  : {len(all_vacancies)}")
     print("=" * 55)
 
     counts = Counter(v["source"] for v in all_vacancies)
